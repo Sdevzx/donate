@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model logslip {
+  id         String   @id @default(uuid())
+  action     String
+  slipData   String   @db.Text
+  slipType   String
+  slipSender String
+  createdAt  DateTime @default(now())
+  slipAmount Float
+}
+
+model donation {
+  id        String   @id
+  name      String
+  message   String
+  amount    Float
+  method    String
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime
+  topupId   String
+  topuplog  topuplog @relation(fields: [topupId], references: [id], map: "Donation_topupId_fkey")
+
+  @@index([topupId], map: "Donation_topupId_fkey")
+}
+
+model settings {
+  id        String   @id
+  key       String   @unique(map: "Settings_key_key")
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime
+}
+
+model topuplog {
+  id        String     @id @default(uuid())
+  amount    Float
+  method    String
+  status    String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime
+  isDonated Boolean    @default(false)
+  donation  donation[]
+}
