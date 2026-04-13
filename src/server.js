@@ -82,6 +82,10 @@ wss.on('connection', (ws) => {
 app.use('/api/donate', donateRouter);
 app.use('/api/topup', topupRouter);
 
+app.get('/yobro' , (req, res) => {
+    res.json({ message: 'Hello' });
+});
+
 
 let stopTTSFlag = false;
 app.post('/api/stop-tts', (req, res) => {
@@ -542,11 +546,12 @@ app.get('/meow', (req, res) => {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Donation Alert</title>
         <style>
+            @import url('https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
             body {
                 margin: 0;
                 padding: 0;
                 background: rgba(0, 0, 0, 0.6);
-                font-family: 'Arial', sans-serif;
+                font-family: 'Kanit', sans-serif;
                 overflow: hidden;
             }
             
@@ -819,4 +824,21 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
     console.log(`WebSocket server ready`);
+});
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+    console.log('\nShutting down gracefully...');
+    server.close(() => {
+        console.log('HTTP server closed');
+        process.exit(0);
+    });
+});
+
+process.on('SIGTERM', async () => {
+    console.log('\nShutting down gracefully...');
+    server.close(() => {
+        console.log('HTTP server closed');
+        process.exit(0);
+    });
 });

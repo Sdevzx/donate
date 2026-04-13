@@ -56,44 +56,55 @@ router.post('/', async (req, res) => {
             });
         }
 
-        const Topupid = await prisma.topuplog.findFirst({
-            where: {
-                id: donateData.id
+        // Use transaction to ensure all queries use same connection and release properly
+        const result = await prisma.$transaction(async (tx) => {
+            const Topupid = await tx.topuplog.findFirst({
+                where: {
+                    id: donateData.id
+                }
+            });
+            
+            if (!Topupid) {
+                throw new Error('NOT_FOUND_TOPUP');
             }
-        });
-        
-        if (!Topupid) {
-            return res.status(200).json({
-                status: false,
-                message: 'Not Have Topup ID',
-            });
-        }
 
-        
-        const donateAmount = parseFloat(donateData.amount);
-        if (Topupid.amount !== donateAmount) {
-            return res.status(200).json({
-                status: false,
-                message: 'Amount does not match',
-                topupAmount: Topupid.amount,
-                requestedAmount: donateAmount
-            });
-        }
-
-        const donateExists = await prisma.donation.findFirst({
-            where: {
-                id: donateId
+            // Validate amount
+            const donateAmount = parseFloat(donateData.amount);
+            if (Topupid.amount !== donateAmount) {
+                throw new Error('AMOUNT_MISMATCH');
             }
+
+            const donateExists = await tx.donation.findFirst({
+                where: {
+                    id: donateId
+                }
+            });
+
+            if(donateExists) {
+                throw new Error('DUPLICATE_DONATION');
+            }
+
+            // Create donation record
+            const donationRecord = await tx.donation.create({
+                data: {
+                    id: donateId,
+                    name: donateData.name,
+                    message: donateData.message || '',
+                    amount: donateData.amount || 0,
+                    topupId: Topupid.id,
+                    method: donateData.method || 'unknown',
+                    status: 'donated',
+                    updatedAt: new Date(),
+                }
+            });
+
+            return { Topupid, donationRecord };
+        }, {
+            timeout: 15000,
+            maxWait: 20000
         });
 
-        if(donateExists) {
-            return res.status(200).json({
-                status: false,
-                message: 'Duplicate Donation ID',
-            });
-        }
-
-        
+        // Prepare websocket data
         const websocketData = {
             type: 'donation',
             id: donateId,
@@ -101,25 +112,12 @@ router.post('/', async (req, res) => {
             timestamp: new Date().toISOString()
         };
 
-        
+        // Add to queue
         donationQueue.push(websocketData);
         console.log(`Added to queue: ${donateId}, Queue length: ${donationQueue.length}`);
         
-        
+        // Process queue
         processDonationQueue(req.app);
-
-        const donationRecord = await prisma.donation.create({
-            data: {
-                id: donateId,
-                name: donateData.name,
-                message: donateData.message || '',
-                amount: donateData.amount || 0,
-                topupId: Topupid.id,
-                method: donateData.method || 'unknown',
-                status: 'donated',
-                updatedAt: new Date(),
-            }
-        });
 
         
         res.status(200).json({
@@ -131,6 +129,29 @@ router.post('/', async (req, res) => {
 
     } catch (error) {
         console.error('Error processing donation:', error);
+        
+        // Handle specific transaction errors
+        if (error.message === 'NOT_FOUND_TOPUP') {
+            return res.status(200).json({
+                status: false,
+                message: 'Not Have Topup ID',
+            });
+        }
+        
+        if (error.message === 'AMOUNT_MISMATCH') {
+            return res.status(200).json({
+                status: false,
+                message: 'Amount does not match'
+            });
+        }
+        
+        if (error.message === 'DUPLICATE_DONATION') {
+            return res.status(200).json({
+                status: false,
+                message: 'Duplicate Donation ID',
+            });
+        }
+        
         res.status(500).json({
             status: false,
             message: 'Internal server error'

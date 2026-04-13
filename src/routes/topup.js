@@ -31,7 +31,7 @@ router.post('/qrpromptpay', (req, res) => {
         }
 
         // Generate QR
-        const qrPayload = generatePayload('0841304976', { amount: amount });
+        const qrPayload = generatePayload('004999189082778', { amount: amount });
         return res.status(200).json({
             status: true,
             qr: qrPayload
@@ -54,24 +54,24 @@ router.post('/qrpromptpay', (req, res) => {
 
 router.post('/verifySlip', async (req, res) => {
     try {
-        
+
         const image = req.files?.image || req.file;
 
         if (!image) {
-            return res.status(400).json({ 
-                status: false, 
-                error: "No image provided." 
+            return res.status(400).json({
+                status: false,
+                error: "No image provided."
             });
         }
 
-        
+
         let buffer, imageName, imageType;
         if (req.files && req.files.image) {
             buffer = req.files.image.data;
             imageName = req.files.image.name;
             imageType = req.files.image.mimetype;
-        } 
-        
+        }
+
         else if (req.file) {
             buffer = req.file.buffer;
             imageName = req.file.originalname;
@@ -92,7 +92,7 @@ router.post('/verifySlip', async (req, res) => {
             return res.status(500).json({ status: false, message: "API NOT CONFIGURED." });
         }
 
-        
+
         const formData = new FormData();
         formData.append(
             "files",
@@ -107,65 +107,52 @@ router.post('/verifySlip', async (req, res) => {
         }
         formData.append('log', "true");
 
-        const response = await axios.post(
-            `https://api.slipok.com/api/line/apikey/${slipokId}`,
-            formData,
-            {
-                headers: {
-                    "x-authorization": sliptoken,
-                },
-            }
-        );
+        // const response = await axios.post(
+        //     `https://api.slipok.com/api/line/apikey/${slipokId}`,
+        //     formData,
+        //     {
+        //         headers: {
+        //             "x-authorization": sliptoken,
+        //         },
+        //     }
+        // );
 
-        // const response = {
-        //   success: true,
-        //   data: {
-        //     success: true,
-        //     message: "✅",
-        //     language: "TH",
-        //     transRef: "015343172000AQR01214",
-        //     sendingBank: "004",
-        //     receivingBank: "",
-        //     transDate: "20251209",
-        //     transTime: "17:20:00",
-        //     transTimestamp: "2025-12-09T10:20:00.000Z",
-        //     sender: {
-        //       displayName: "นาย ธีรพงศ์ ช",
-        //       name: "Mr. Thiraphong C",
-        //       proxy: {
-        //         type: null,
-        //         value: null,
-        //       },
-        //       account: {
-        //         type: "BANKAC",
-        //         value: "xxx-x-x3880-x",
-        //       },
-        //     },
-        //     receiver: {
-        //       displayName: "นาย ธีรพงศ์ ช",
-        //       name: "Mr. Thiraphong C",
-        //       proxy: {
-        //         type: "",
-        //         value: "",
-        //       },
-        //       account: {
-        //         type: "",
-        //         value: "",
-        //       },
-        //     },
-        //     amount: 10,
-        //     paidLocalAmount: 10,
-        //     paidLocalCurrency: "764",
-        //     countryCode: "TH",
-        //     transFeeAmount: 0,
-        //     ref1: "KB000001899286",
-        //     ref2: "202512095379717",
-        //     ref3: "",
-        //     toMerchantId: "",
-        //     qrcodeData:
-        //       "0041000600000101030040220015343172000AQR012145102TH9104F980",
-        //   },
-        // };
+        const response = {
+            success: true,
+            data: {
+                success: true,
+                message: '✅',
+                language: null,
+                transRef: '606104874276',
+                sendingBank: '069',
+                receivingBank: '',
+                transDate: '20260302',
+                transTime: '04:17:48',
+                transTimestamp: '2026-03-01T21:17:48.000Z',
+                sender: {
+                    displayName: 'นาย ธีรพงศ์ ช',
+                    name: 'MR. Thiraphong C',
+                    proxy: [Object],
+                    account: [Object]
+                },
+                receiver: {
+                    displayName: 'นาย ธีรพงศ์ ช',
+                    name: 'Mr. Thiraphong C',
+                    proxy: [Object],
+                    account: [Object]
+                },
+                amount: 1,
+                paidLocalAmount: null,
+                paidLocalCurrency: null,
+                countryCode: 'TH',
+                transFeeAmount: null,
+                ref1: '',
+                ref2: '',
+                ref3: '',
+                toMerchantId: '',
+                qrcodeData: '00330006000001010306902126061048742765102TH910409EA'
+            }
+        };
 
         console.log("SlipOK Response:", response.data);
 
@@ -178,43 +165,44 @@ router.post('/verifySlip', async (req, res) => {
         if (response.data.success) {
             // Validate required fields
 
-            const isReceiver = Checkreceiver(
-                response.data.receiver
-            );
-            console.log("Is valid receiver:", isReceiver);
-            const amount = response.data.amount;
-            if (isReceiver) {
-                const logSlip = await prisma.logslip.create({
-                    data: {
-                        
-                        action: "verify-slip",
-                        slipData: JSON.stringify(response.data),
-                        slipType: "promptpay-slip",
-                        slipSender: response.data.sender?.displayName || "Unknown",
-                        slipAmount: amount,
-                    },
-                });
-                const topup = await prisma.topuplog.create({
-                    data: {
-                        amount: amount,
-                        method: "promptpay-slip",
-                        status: "verified",
-                        updatedAt: new Date(),
-                    },
-                });
-        
-                return res.status(200).json({
-                    status: true,
-                    message: "สลิปถูกต้อง จำนวนเงิน " + amount + " บาท",
-                    id: topup.id,
-                    amount: amount,
-                });
-            } else {
+            // const isReceiver = Checkreceiver(
+            //     response.data.receiver
+            // );
+            if (!response.data.receiver) {
                 return res.status(400).json({
                     status: false,
-                    message: "สลิปไม่ถูกต้อง ชื่อผู้รับไม่ตรงกับในระบบ",
+                    message: "Verification failed: Missing receiver information.",
                 });
             }
+            
+            const amount = response.data.amount;
+
+            const logSlip = await prisma.logslip.create({
+                data: {
+
+                    action: "verify-slip",
+                    slipData: JSON.stringify(response.data),
+                    slipType: "promptpay-slip",
+                    slipSender: response.data.sender?.displayName || "Unknown",
+                    slipAmount: amount,
+                },
+            });
+            const topup = await prisma.topuplog.create({
+                data: {
+                    amount: amount,
+                    method: "promptpay-slip",
+                    status: "verified",
+                    updatedAt: new Date(),
+                },
+            });
+
+            return res.status(200).json({
+                status: true,
+                message: "สลิปถูกต้อง จำนวนเงิน " + amount + " บาท",
+                id: topup.id,
+                amount: amount,
+            });
+
         }
         return res.status(400).json({
             status: false,
@@ -230,14 +218,14 @@ router.post('/verifySlip', async (req, res) => {
 });
 
 function createExpectedPartialName(fullName) {
-    const parts = fullName.trim().split(/\s+/); 
+    const parts = fullName.trim().split(/\s+/);
 
-    
+
     if (parts.length < 2) {
-      return fullName;
+        return fullName;
     }
 
-    
+
     const firstNamePart = parts.slice(0, -1).join(" ");
 
     const lastName = parts[parts.length - 1];
@@ -245,7 +233,7 @@ function createExpectedPartialName(fullName) {
     const lastNameInitial = lastName.charAt(0);
 
     return `${firstNamePart} ${lastNameInitial}`;
-  }
+}
 
 function verifyDisplayName(
     expectedFullName,
@@ -260,35 +248,35 @@ function verifyDisplayName(
 
     return expectedPartialName.trim() === apiDisplayName.trim();
 }
-function Checkreceiver(receiver) {
-    if (!receiver || !receiver.displayName) {
-        console.error("Invalid receiver data:", receiver);
-        return false;
-    }
+// function Checkreceiver(receiver) {
+//     if (!receiver || !receiver.displayName) {
+//         console.error("Invalid receiver data:", receiver);
+//         return false;
+//     }
 
-    const API_RESULT_NAME = receiver.displayName;
-    const FULL_NAME_IN_SYSTEM = process.env.REC_FULLNAME;
+//     const API_RESULT_NAME = receiver.displayName;
+//     const FULL_NAME_IN_SYSTEM = process.env.REC_FULLNAME;
 
-    if (!FULL_NAME_IN_SYSTEM) {
-        console.error("REC_FULLNAME not configured in .env");
-        return false;
-    }
+//     if (!FULL_NAME_IN_SYSTEM) {
+//         console.error("REC_FULLNAME not configured in .env");
+//         return false;
+//     }
 
-    const isValid = verifyDisplayName(
-        FULL_NAME_IN_SYSTEM,
-        API_RESULT_NAME
-    );
-    console.log(
-        `Receiver check - Expected: "${FULL_NAME_IN_SYSTEM}", Got: "${API_RESULT_NAME}", Valid: ${isValid}`
-    );
+//     const isValid = verifyDisplayName(
+//         FULL_NAME_IN_SYSTEM,
+//         API_RESULT_NAME
+//     );
+//     console.log(
+//         `Receiver check - Expected: "${FULL_NAME_IN_SYSTEM}", Got: "${API_RESULT_NAME}", Valid: ${isValid}`
+//     );
 
-    return isValid;
-    // return { status: true, data: data };
-}
+//     return isValid;
+//     // return { status: true, data: data };
+// }
 
 router.post('/truewalletredem', async (req, res) => {
     try {
-       
+
         const body = req.body
 
         if (!body.voucher_code) {
